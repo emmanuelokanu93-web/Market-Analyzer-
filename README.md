@@ -72,7 +72,10 @@ python -m unittest discover -s tests -v
 - `intelligence/data_quality.py` — structural checks for historical observations
 - `learning/paper_study.py` — non-trading historical benchmark evaluation
 - `risk_management/` — reserved for educational risk concepts; no live execution
-- `notifications/` — optional future status notifications
+- `notifications/` — optional Telegram system-status notifications
+- `telegram_paper/` — isolated Telegram signal intake, validation and paper-only replay
+- `pages/2_Telegram_Paper_Lab.py` — synthetic-quote Telegram paper lab
+- `pages/3_Historical_Signal_Replay.py` — timestamp-safe historical replay and reports
 
 ## Safety and scope
 
@@ -89,3 +92,10 @@ Configure these environment variables in the deployment's secret manager (never 
 - `TELEGRAM_CHAT_ID`
 
 The notification module is opt-in and sends nothing until explicitly called. Missing credentials produce a clear configuration error. Telegram delivery requires network access and a bot chat initiated by the recipient.
+
+## Telegram paper research module
+
+The optional Telegram Paper Lab archives allowlisted messages and supports controlled, hypothetical analysis. The historical replay page accepts user-supplied OHLC bars and original signal timestamps. It is isolated from the main dashboard and has no broker connection, live-order interface or real-money execution path.
+
+See [Telegram Paper Lab setup](TELEGRAM_PAPER_LAB.md) and [historical replay safeguards](TELEGRAM_HISTORICAL_REPLAY.md). The Telegram polling receiver is a separate local process; deploying the Streamlit dashboard does not start it automatically.
+
