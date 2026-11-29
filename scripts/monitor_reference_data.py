@@ -18,7 +18,7 @@ def main() -> int:
         rates = fetch_reference_rates()
         latest_date = rates["date"].max()
         label, detail = freshness_label(latest_date)
-        quality = audit_history_quality(rates.rename(columns={"rate": "reference_rate"}))
+        quality = audit_history_quality(\n            rates.loc[rates["quote"] == "USD", ["date", "rate"]].rename(\n                columns={"rate": "reference_rate"}\n            )\n        )
         status = (
             f"Run time UTC: {datetime.now(timezone.utc).isoformat()} | "
             f"Observation date: {latest_date} | {label}: {detail} | "
