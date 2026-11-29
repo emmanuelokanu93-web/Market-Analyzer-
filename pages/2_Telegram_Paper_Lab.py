@@ -2,6 +2,7 @@ from datetime import datetime, timezone
 import pandas as pd
 import streamlit as st
 from telegram_paper.engine import PaperQuote, evaluate_for_paper, decision_to_dict
+from telegram_paper.compare import compare_paper_paths
 from telegram_paper.signals import parse_signal
 from telegram_paper.storage import list_events, save_signal
 
