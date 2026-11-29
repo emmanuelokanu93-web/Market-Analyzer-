@@ -56,6 +56,7 @@ if st.button("Run historical paper replay", type="primary"):
             if not parsed:
                 raise ReplayDataError("Enter at least one archived signal.")
             outcomes = []
+            report_rows = []
             for signal, timestamp, independent_side in parsed:
                 if not timestamp:
                     raise ReplayDataError("Every signal needs its original timestamp.")
@@ -65,18 +66,21 @@ if st.button("Run historical paper replay", type="primary"):
                         signal, independent_side, timestamp, historical_bars,
                         max_bars=int(max_bars), assumed_cost_bps=float(cost_bps),
                     )
+                    outcomes.extend([comparison.provider_path, comparison.independent_path])
                     provider_row = outcome_to_dict(comparison.provider_path)
                     provider_row["research_path"] = "provider"
                     independent_row = outcome_to_dict(comparison.independent_path)
                     independent_row["research_path"] = "independent"
-                    outcomes.extend([provider_row, independent_row])
+                    report_rows.extend([provider_row, independent_row])
                 else:
-                    row = outcome_to_dict(replay_signal(
+                    outcome = replay_signal(
                         signal, timestamp, historical_bars,
                         max_bars=int(max_bars), assumed_cost_bps=float(cost_bps),
-                    ))
+                    )
+                    outcomes.append(outcome)
+                    row = outcome_to_dict(outcome)
                     row["research_path"] = "provider"
-                    outcomes.append(row)
+                    report_rows.append(row)
             summary = summarise_outcomes(outcomes)
             st.subheader("Replay summary")
             c1, c2, c3, c4 = st.columns(4)
@@ -85,7 +89,7 @@ if st.button("Run historical paper replay", type="primary"):
             c3.metric("Positive outcome rate", "—" if summary["positive_outcome_rate_pct"] is None else f'{summary["positive_outcome_rate_pct"]:.1f}%')
             c4.metric("Mean net change", "—" if summary["mean_net_return_pct"] is None else f'{summary["mean_net_return_pct"]:.3f}%')
             st.write("Outcome status counts", summary["status_counts"])
-            st.dataframe(pd.DataFrame([outcome_to_dict(item) for item in outcomes]), use_container_width=True, hide_index=True)
+            st.dataframe(pd.DataFrame(report_rows), use_container_width=True, hide_index=True)
             report = pd.DataFrame([outcome_to_dict(item) for item in outcomes]).to_csv(index=False).encode("utf-8")
             st.download_button("Download replay outcomes CSV", report, "historical_paper_replay.csv", "text/csv")
             st.json(summary)
