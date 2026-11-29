@@ -31,6 +31,10 @@ def evaluate_for_paper(signal: ParsedSignal, quote: PaperQuote, *,
                        max_spread: float = 0.0005,
                        hypothetical_units: float = 1000.0) -> PaperDecision:
     """Evaluate explicitly synthetic data. There is no broker or order API."""
+    if hypothetical_units <= 0:
+        raise ValueError("Abstract paper units must be greater than zero.")
+    if max_quote_age_seconds <= 0 or max_spread <= 0:
+        raise ValueError("Paper quote age and spread thresholds must be positive.")
     start = monotonic_ns()
     received = received_wall_time_ns if received_wall_time_ns is not None else time_ns()
     now = datetime.now(timezone.utc)
