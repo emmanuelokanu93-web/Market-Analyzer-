@@ -23,7 +23,7 @@ def add_context_indicators(history: pd.DataFrame) -> pd.DataFrame:
     losses = -change.clip(upper=0)
     average_gain = gains.rolling(14, min_periods=14).mean()
     average_loss = losses.rolling(14, min_periods=14).mean()
-    relative_strength = average_gain / average_loss.replace(0, pd.NA)
+    relative_strength = average_gain / average_loss.where(average_loss != 0)
     result["rsi_14"] = 100 - (100 / (1 + relative_strength))
     result.loc[(average_loss == 0) & (average_gain > 0), "rsi_14"] = 100
 
