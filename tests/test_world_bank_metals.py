@@ -12,9 +12,9 @@ from market_data.world_bank_metals import (
 
 class WorldBankMetalsTests(unittest.TestCase):
     def test_discovers_current_workbook_from_official_page(self):
-        html = '<a href="/en/doc/example/related/CMO-Historical-Data-Monthly.xlsx">Monthly prices</a>'
+        html = '<a href="https://thedocs.worldbank.org/en/doc/example/related/CMO-Historical-Data-Monthly.xlsx">Monthly prices</a>'
         url = discover_monthly_workbook_url(html)
-        self.assertTrue(url.startswith("https://www.worldbank.org/"))
+        self.assertTrue(url.startswith("https://thedocs.worldbank.org/"))
         self.assertTrue(url.endswith("CMO-Historical-Data-Monthly.xlsx"))
 
     def test_rejects_untrusted_workbook_host(self):
