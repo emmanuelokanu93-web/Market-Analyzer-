@@ -1,37 +1,40 @@
 # Market Analyzer
 
-A modular, mobile-friendly educational market-data dashboard.
+A mobile-friendly educational dashboard for historical exchange-rate research and paper-only statistical study.
 
-## Current data integration
+## Current milestone
 
-The app fetches daily European Central Bank (ECB) reference rates through the free Frankfurter API.
+- Daily historical ECB reference-rate retrieval through the free Frankfurter API.
+- Historical chart for a selected FX pair (3 months, 1 year, 3 years or 5 years).
+- Cross-rate derivation for the 28 unique combinations of USD, EUR, GBP, JPY, CHF, CAD, AUD and NZD, in both quote directions.
+- Descriptive 20- and 50-observation simple moving averages.
+- Descriptive 14-observation RSI.
+- 20-observation annualised historical volatility and 20-observation percentage change.
+- Plain-language context notes that do not produce buy/sell instructions.
+- A paper-only one-step direction-persistence benchmark that measures historical directional accuracy without simulating trades, capital or returns.
+- Six-hour caching and validation of dates, positive values, duplicate rows and missing observations.
 
-- No API key, subscription or payment details required.
-- One request retrieves EUR reference rates for USD, GBP, JPY, CHF, CAD, AUD and NZD.
-- The app derives all 28 unique currency crosses and both quote directions (56 directed pairs).
-- Responses are validated and cached for six hours.
-- The displayed date and source are explicit.
+## Data limitations
 
-## Important: reference rates are not live trading prices
+The selected source provides daily reference observations, not live bid/ask prices, executable broker quotes, tick data or intraday candles. The ECB says its reference rates are published for information purposes only and strongly discourages their use for transactions.
 
-ECB reference rates are normally published around 16:00 CET on working days. The ECB states that the rates are published for information purposes and strongly discourages using them for transactions.
+Gold (XAU/USD) and silver (XAG/USD) remain on the planned watchlist, but this ECB FX adapter does not currently provide verified metal observations. They are labelled unavailable rather than populated with estimates.
 
-This integration is therefore suitable for educational currency comparisons and basic reference-rate observation only. It is not a real-time feed, broker quote, bid/ask stream, or intraday candle service. Do not treat the values as executable prices or as a basis for financial decisions.
+Intraday/live trading data, actionable buy/sell signals, capital-allocation instructions and broker execution are not part of this educational project.
 
-Gold (XAU/USD) and silver (XAG/USD) remain in the planned market universe but are not supplied by this FX reference-rate integration.
+## Why this project does not promise winning formulas
 
-## Why Twelve Data Basic is not used in the dashboard
+No technical indicator or model can guarantee continuous wins or maximum gains. Published research finds that apparent historical performance can be affected by data-snooping, market-regime changes, transaction costs and out-of-sample decay. The dashboard therefore presents indicators as descriptive statistics and evaluates a simple benchmark without treating it as a trading strategy.
 
-Twelve Data's current free Basic plan is described as internal non-display usage. Its pricing page also excludes commodity market data from Basic. The app does not display Twelve Data prices under that plan. A future display-data provider would need explicit rights that fit the intended use and the zero-cost constraint.
+## Data source
 
-## Official references
+Frankfurter provides a free API without an API key and supports historical time series. This project requests ECB provider observations explicitly.
 
-- Frankfurter API: https://frankfurter.dev/
-- Frankfurter data license and provider terms: https://frankfurter.dev/license/
+- Frankfurter API and time-series documentation: https://frankfurter.dev/
 - Frankfurter methodology: https://frankfurter.dev/methodology/
-- ECB reference-rate methodology: https://data.ecb.europa.eu/methodology/exchange-rates
-- ECB reference rates and publication notice: https://www.ecb.europa.eu/stats/policy_and_exchange_rates/euro_reference_exchange_rates/html/index.en.html
-- Twelve Data pricing and plan permissions: https://twelvedata.com/pricing
+- ECB reference-rate notice: https://www.ecb.europa.eu/stats/policy_and_exchange_rates/euro_reference_exchange_rates/html/index.en.html
+
+The ECB publishes reference rates around 16:00 CET on working days, subject to its calendar. The rates are for information purposes, not transactions.
 
 ## Run locally
 
@@ -42,25 +45,22 @@ pip install -r requirements.txt
 streamlit run app.py
 ```
 
-## Architecture
-
-- `app.py` — Streamlit dashboard
-- `config/instruments.py` — FX and metals watchlist
-- `market_data/frankfurter.py` — daily ECB reference-rate adapter and cross-rate calculations
-- `market_data/status.py` — provider status safeguards
-- `intelligence/` — future educational analysis components
-- `learning/` — future paper-only outcome evaluation
-- `risk_management/` — future simulation-only controls
-- `notifications/` — optional future notifications
-
-## Testing
-
-Run the standard-library test suite:
+## Tests
 
 ```bash
 python -m unittest discover -s tests -v
 ```
 
-## Safety
+## Project structure
 
-This project is for education and simulation only. It does not provide personalized financial advice, trading recommendations, guaranteed results, broker connectivity or live-money execution. It does not fabricate missing or stale rates.
+- `app.py` — Streamlit dashboard
+- `config/instruments.py` — supported FX and planned metals watchlist
+- `market_data/frankfurter.py` — daily reference-rate retrieval, validation and cross-rate calculations
+- `intelligence/indicators.py` — descriptive market-context calculations
+- `learning/paper_study.py` — non-trading historical benchmark evaluation
+- `risk_management/` — reserved for educational risk concepts; no live execution
+- `notifications/` — optional future status notifications
+
+## Safety and scope
+
+This project is for education and statistical research only. It does not provide personalised financial advice, trade recommendations, guaranteed outcomes, capital allocation, broker connectivity or live-money execution. Historical observations are not executable market prices.
