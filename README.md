@@ -36,11 +36,15 @@ No technical indicator or model can guarantee continuous wins or maximum gains. 
 
 Frankfurter provides a free API without an API key and supports historical time series. This project requests ECB provider observations explicitly.
 
+- World Bank Commodity Markets / Pink Sheet monthly and annual data: https://www.worldbank.org/en/research/commodity-markets
+- World Bank Indicators API documentation: https://datahelpdesk.worldbank.org/knowledgebase/articles/889392
 - Frankfurter API and time-series documentation: https://frankfurter.dev/
 - Frankfurter methodology: https://frankfurter.dev/methodology/
 - ECB reference-rate notice: https://www.ecb.europa.eu/stats/policy_and_exchange_rates/euro_reference_exchange_rates/html/index.en.html
 
 The ECB publishes reference rates around 16:00 CET on working days, subject to its calendar. The rates are for information purposes, not transactions.
+
+World Bank Pink Sheet metal observations are monthly averages in their published units, not live market quotes or local Nigerian retail prices. The macroeconomic layer uses annual World Development Indicators; publication lag and missing country-years are preserved. Indicator values are descriptive historical context, not forecasts or trading instructions. The dashboard attributes the World Bank as the source and links to its official data pages.
 
 ## Run locally
 
@@ -62,6 +66,8 @@ python -m unittest discover -s tests -v
 - `app.py` — Streamlit dashboard
 - `config/instruments.py` — supported FX and planned metals watchlist
 - `market_data/frankfurter.py` — daily reference-rate retrieval, validation and cross-rate calculations
+- `market_data/world_bank_metals.py` — dynamically discovered World Bank monthly gold/silver workbook
+- `market_data/world_bank_macro.py` — annual World Bank macroeconomic indicator retrieval
 - `intelligence/indicators.py` — descriptive market-context calculations
 - `intelligence/data_quality.py` — structural checks for historical observations
 - `learning/paper_study.py` — non-trading historical benchmark evaluation

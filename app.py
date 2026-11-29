@@ -16,6 +16,12 @@ from market_data.frankfurter import (
     fetch_reference_rates,
     freshness_label,
 )
+from market_data.world_bank_metals import MetalsDataError, fetch_monthly_metals_history
+from market_data.world_bank_macro import (
+    DEFAULT_INDICATORS,
+    MacroDataError,
+    fetch_macro_history,
+)
 
 st.set_page_config(page_title="Market Analyzer", page_icon="📊", layout="wide")
 
@@ -24,6 +30,16 @@ st.set_page_config(page_title="Market Analyzer", page_icon="📊", layout="wide"
 def get_cached_history(pair: str, start_date, end_date):
     raw = fetch_reference_history(start_date, end_date)
     return build_pair_history(raw, pair)
+
+
+@st.cache_data(ttl=86400, show_spinner=False)
+def get_cached_metals_history():
+    return fetch_monthly_metals_history()
+
+
+@st.cache_data(ttl=86400, show_spinner=False)
+def get_cached_macro_history():
+    return fetch_macro_history()
 
 
 st.title("Market Analyzer")
@@ -223,6 +239,113 @@ if result and result["pair"] == pair and result["period"] == period:
 elif result:
     st.info("The displayed history belongs to a different selection. Load the selected pair and period.")
 
+st.subheader("Historical gold and silver prices")
+st.caption(
+    "World Bank Pink Sheet monthly averages in nominal US dollars. These are historical "
+    "commodity observations, not intraday quotes, local retail prices or executable prices."
+)
+if st.button("Load historical gold and silver data"):
+    st.session_state.pop("metals_history", None)
+    try:
+        with st.spinner("Discovering and loading the latest World Bank monthly workbook..."):
+            st.session_state["metals_history"] = get_cached_metals_history()
+    except MetalsDataError as exc:
+        st.error(f"Historical metals data unavailable: {exc}")
+    except Exception:
+        st.error("Unexpected metals-data error. No observations were accepted.")
+
+metals = st.session_state.get("metals_history")
+if metals is not None:
+    metal_code = st.selectbox(
+        "Metal series",
+        options=["XAU", "XAG"],
+        format_func=lambda code: "Gold (XAU)" if code == "XAU" else "Silver (XAG)",
+    )
+    metal_history = metals.loc[metals["instrument"] == metal_code].sort_values("date")
+    if not metal_history.empty:
+        latest_metal = metal_history.iloc[-1]
+        st.metric(
+            f"Latest monthly {latest_metal['metal'].lower()} observation",
+            f"{latest_metal['price_usd']:,.2f}",
+        )
+        st.caption(
+            f"Observation month: {latest_metal['date']:%B %Y} · Unit: {latest_metal['unit']} · "
+            f"Source: {latest_metal['source']}"
+        )
+        st.line_chart(
+            metal_history.set_index("date")["price_usd"],
+            use_container_width=True,
+            height=300,
+        )
+        metal_export = metal_history.copy()
+        metal_export["date"] = metal_export["date"].astype(str)
+        st.download_button(
+            f"Export {latest_metal['metal']} history (CSV)",
+            data=metal_export.to_csv(index=False).encode("utf-8"),
+            file_name=f"market-analyzer-{metal_code.lower()}-monthly-history.csv",
+            mime="text/csv",
+        )
+    else:
+        st.info("No observations are available for the selected metal.")
+
+st.subheader("Historical macroeconomic context")
+st.caption(
+    "Annual World Bank indicators for the United States, global aggregate and Nigeria. "
+    "Coverage depends on each indicator's publication schedule; missing years are not filled."
+)
+if st.button("Load historical macroeconomic data"):
+    st.session_state.pop("macro_history", None)
+    try:
+        with st.spinner("Loading historical World Bank macroeconomic indicators..."):
+            st.session_state["macro_history"] = get_cached_macro_history()
+    except MacroDataError as exc:
+        st.error(f"Macroeconomic data unavailable: {exc}")
+    except Exception:
+        st.error("Unexpected macroeconomic-data error. No observations were accepted.")
+
+macro = st.session_state.get("macro_history")
+if macro is not None:
+    macro_countries = sorted(macro["country_code"].dropna().unique().tolist())
+    macro_country = st.selectbox("Macro country or aggregate", macro_countries)
+    macro_indicators = sorted(
+        macro["indicator_code"].dropna().unique().tolist(),
+        key=lambda code: list(DEFAULT_INDICATORS).index(code) if code in DEFAULT_INDICATORS else 999,
+    )
+    macro_indicator = st.selectbox(
+        "Economic indicator",
+        macro_indicators,
+        format_func=lambda code: DEFAULT_INDICATORS.get(code, code),
+    )
+    macro_series = macro.loc[
+        (macro["country_code"] == macro_country)
+        & (macro["indicator_code"] == macro_indicator)
+    ].sort_values("year")
+    if not macro_series.empty:
+        latest_macro = macro_series.iloc[-1]
+        st.metric(
+            f"Latest annual observation — {latest_macro['country']}",
+            f"{latest_macro['value']:,.2f}",
+            help="An observed annual economic statistic, not a forecast.",
+        )
+        st.caption(
+            f"Year: {int(latest_macro['year'])} · Indicator: {latest_macro['indicator']} · "
+            f"Source: {latest_macro['source']}"
+        )
+        st.line_chart(
+            macro_series.set_index("year")["value"],
+            use_container_width=True,
+            height=280,
+        )
+        macro_export = macro_series.copy()
+        st.download_button(
+            "Export selected macroeconomic series (CSV)",
+            data=macro_export.to_csv(index=False).encode("utf-8"),
+            file_name=f"market-analyzer-{macro_country}-{macro_indicator.lower().replace('.', '-')}.csv",
+            mime="text/csv",
+        )
+    else:
+        st.info("No published observations are available for this selection.")
+
 st.subheader("Data coverage and feature status")
 st.markdown(
     """
@@ -232,7 +355,9 @@ st.markdown(
     | Descriptive indicators and context | Available |
     | Paper-only statistical benchmark | Available |
     | Intraday/live executable FX prices | Not connected |
-    | Gold and silver reference prices | Not connected |
+    | Historical monthly gold and silver prices (World Bank) | Available on demand |
+    | Historical annual macroeconomic indicators (World Bank) | Available on demand |
+    | Intraday/live metal or FX prices | Not connected |
     | Actionable buy/sell trading signals | Not provided |
     | Capital allocation or profit-maximising instructions | Not provided |
     | Broker execution | Disabled |
@@ -241,8 +366,8 @@ st.markdown(
 
 st.caption(
     "The FX watchlist contains 28 unique pairs in both quote directions. "
-    "Gold (XAU/USD) and silver (XAG/USD) remain listed as future research coverage, "
-    "but no prices are fabricated when a verified source is unavailable."
+    "Gold and silver history is monthly World Bank commodity data; macroeconomic history "
+    "uses annual World Bank indicators. No live prices or missing observations are fabricated."
 )
 
 with st.expander("Market universe"):
