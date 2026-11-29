@@ -12,7 +12,7 @@ SOURCE_NAME = "European Central Bank via Frankfurter"
 
 
 class ReferenceRateError(Exception):
-    """Safe, user-displayable reference-data error."""
+    """Safe, user-displayable provider or data-validation error."""
 
 
 def parse_reference_rates(payload: object) -> pd.DataFrame:
@@ -34,12 +34,14 @@ def parse_reference_rates(payload: object) -> pd.DataFrame:
         raise ReferenceRateError("The provider returned an invalid exchange rate.")
     if set(frame["base"]) != {BASE_CURRENCY}:
         raise ReferenceRateError("Unexpected base currency in provider response.")
-    if frame["quote"].duplicated().any():
-        raise ReferenceRateError("The provider returned duplicate currency rates.")
+    if frame.duplicated(["date", "quote"]).any():
+        raise ReferenceRateError("The provider returned duplicate currency/date rates.")
+    if any(item > datetime.now(timezone.utc).date() for item in frame["date"]):
+        raise ReferenceRateError("The provider returned a future reference date.")
 
     latest_date = frame["date"].max()
-    frame = frame[frame["date"] == latest_date].copy()
-    available = set(frame["quote"])
+    latest = frame[frame["date"] == latest_date].copy()
+    available = set(latest["quote"])
     missing = set(CURRENCIES) - available
     if missing:
         raise ReferenceRateError(
@@ -47,7 +49,7 @@ def parse_reference_rates(payload: object) -> pd.DataFrame:
             + ", ".join(sorted(missing))
         )
 
-    return frame[["date", "base", "quote", "rate"]].sort_values("quote").reset_index(drop=True)
+    return latest[["date", "base", "quote", "rate"]].sort_values("quote").reset_index(drop=True)
 
 
 def fetch_reference_rates() -> pd.DataFrame:
@@ -73,8 +75,60 @@ def fetch_reference_rates() -> pd.DataFrame:
     return parse_reference_rates(payload)
 
 
+def fetch_reference_history(start_date: date, end_date: date) -> pd.DataFrame:
+    """Fetch daily ECB reference observations for the supported currency basket."""
+    if start_date > end_date:
+        raise ReferenceRateError("The history start date must be before the end date.")
+    if end_date > datetime.now(timezone.utc).date():
+        raise ReferenceRateError("The history end date cannot be in the future.")
+
+    params = {
+        "base": BASE_CURRENCY,
+        "quotes": ",".join(CURRENCIES),
+        "from": start_date.isoformat(),
+        "to": end_date.isoformat(),
+        "providers": "ecb",
+    }
+    try:
+        response = requests.get(BASE_URL, params=params, timeout=30)
+        response.raise_for_status()
+        payload = response.json()
+    except requests.Timeout as exc:
+        raise ReferenceRateError("The historical-data request timed out.") from exc
+    except requests.HTTPError as exc:
+        raise ReferenceRateError(f"Historical-data HTTP error ({exc.response.status_code}).") from exc
+    except requests.RequestException as exc:
+        raise ReferenceRateError("Could not reach the historical-data source.") from exc
+    except ValueError as exc:
+        raise ReferenceRateError("The historical-data source returned unreadable data.") from exc
+
+    if not isinstance(payload, list) or not payload:
+        raise ReferenceRateError("No historical reference data was returned.")
+
+    frame = pd.DataFrame(payload)
+    required = {"date", "base", "quote", "rate"}
+    if not required.issubset(frame.columns):
+        raise ReferenceRateError("Historical data is missing required fields.")
+    try:
+        frame["date"] = pd.to_datetime(frame["date"], errors="raise").dt.date
+        frame["rate"] = pd.to_numeric(frame["rate"], errors="raise")
+    except (TypeError, ValueError, OverflowError) as exc:
+        raise ReferenceRateError("Historical data contains invalid values.") from exc
+
+    if frame["rate"].isna().any() or (frame["rate"] <= 0).any():
+        raise ReferenceRateError("Historical data contains non-positive or missing rates.")
+    if set(frame["base"]) != {BASE_CURRENCY}:
+        raise ReferenceRateError("Historical data contains an unexpected base currency.")
+    if frame.duplicated(["date", "quote"]).any():
+        raise ReferenceRateError("Historical data contains duplicate observations.")
+    if any(item < start_date or item > end_date for item in frame["date"]):
+        raise ReferenceRateError("Historical data contains observations outside the requested range.")
+
+    return frame[["date", "base", "quote", "rate"]].sort_values(["date", "quote"]).reset_index(drop=True)
+
+
 def build_cross_rates(reference_rates: pd.DataFrame, pairs: tuple[str, ...]) -> pd.DataFrame:
-    """Derive currency crosses from rates quoted against EUR; these are not live quotes."""
+    """Derive cross rates from EUR reference rates; these are not live quotes."""
     eur_rates = {BASE_CURRENCY: 1.0}
     for row in reference_rates.itertuples(index=False):
         eur_rates[row.quote] = float(row.rate)
@@ -97,6 +151,36 @@ def build_cross_rates(reference_rates: pd.DataFrame, pairs: tuple[str, ...]) -> 
         })
 
     return pd.DataFrame(rows)
+
+
+def build_pair_history(history: pd.DataFrame, pair: str) -> pd.DataFrame:
+    """Derive a daily pair series; missing dates are not forward-filled."""
+    try:
+        base, quote = pair.split("/")
+    except ValueError as exc:
+        raise ReferenceRateError("Invalid currency pair.") from exc
+
+    if base not in (BASE_CURRENCY, *CURRENCIES) or quote not in (BASE_CURRENCY, *CURRENCIES):
+        raise ReferenceRateError(f"Unsupported currency pair: {pair}")
+
+    rows = []
+    for observation_date, group in history.groupby("date"):
+        rates = {BASE_CURRENCY: 1.0}
+        rates.update({row.quote: float(row.rate) for row in group.itertuples(index=False)})
+        if base in rates and quote in rates:
+            rows.append({
+                "date": observation_date,
+                "pair": pair,
+                "reference_rate": rates[quote] / rates[base],
+            })
+
+    if not rows:
+        raise ReferenceRateError(f"No historical observations are available for {pair}.")
+
+    result = pd.DataFrame(rows).sort_values("date").reset_index(drop=True)
+    if result["reference_rate"].isna().any() or (result["reference_rate"] <= 0).any():
+        raise ReferenceRateError("Derived history contains invalid rates.")
+    return result
 
 
 def freshness_label(rate_date: date) -> tuple[str, str]:
