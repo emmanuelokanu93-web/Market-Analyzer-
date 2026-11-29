@@ -1,7 +1,6 @@
 import os
 from datetime import datetime, timezone
 
-import pandas as pd
 import streamlit as st
 
 from config.instruments import FX_PAIRS, INSTRUMENTS
@@ -13,6 +12,14 @@ from market_data.twelve_data import (
 )
 
 st.set_page_config(page_title="Market Analyzer", page_icon="📊", layout="wide")
+
+
+@st.cache_data(ttl=60, show_spinner=False)
+def get_cached_candles(symbol: str, interval: str, api_key: str):
+    """Cache identical requests briefly to conserve the provider's free quota."""
+    return fetch_time_series(symbol, interval, api_key, outputsize=100)
+
+
 st.title("Market Analyzer")
 st.caption("Educational market-data research workspace")
 
@@ -37,7 +44,7 @@ with st.sidebar:
     )
     st.caption("No automatic polling. Each uncached request uses provider quota.")
     st.divider()
-    st.caption("Free-plan limits and data rights can change. Keep this dashboard private for personal/internal use.")
+    st.caption("Keep this dashboard private for personal/internal use under the free-plan terms.")
 
 left, right, third = st.columns(3)
 left.metric("FX pair directions", len(FX_PAIRS))
@@ -56,7 +63,7 @@ else:
     if st.button("Fetch / refresh candles", type="primary"):
         try:
             with st.spinner("Requesting market data..."):
-                candles = fetch_time_series(pair, interval, api_key, outputsize=100)
+                candles = get_cached_candles(pair, interval, api_key)
             st.session_state["market_data_result"] = {
                 "pair": pair,
                 "interval": interval,
@@ -73,29 +80,42 @@ else:
         candles = result["candles"]
         latest = candles.iloc[-1]
         label, detail = freshness_label(latest["datetime"], interval)
-        st.caption(f"Provider: Twelve Data · Retrieved: {result['retrieved_at']} · Candle time: {latest['datetime'].isoformat()}")
-        if label == "Fresh":
-            st.success(f"Data status: {label} — {detail}")
+        st.caption(
+            f"Provider: Twelve Data · Retrieved: {result['retrieved_at']} · "
+            f"Candle time: {latest['datetime'].isoformat()}"
+        )
+        if label == "Invalid timestamp":
+            st.error(f"Data rejected: {detail}")
         else:
-            st.warning(f"Data status: {label} — {detail}")
-        m1, m2, m3, m4 = st.columns(4)
-        m1.metric("Latest close", f"{latest['close']:,.5f}")
-        m2.metric("Open", f"{latest['open']:,.5f}")
-        m3.metric("High", f"{latest['high']:,.5f}")
-        m4.metric("Low", f"{latest['low']:,.5f}")
-        chart_data = candles.set_index("datetime")[["open", "high", "low", "close"]]
-        st.line_chart(chart_data[["close"]], height=280)
-        with st.expander("Candle data"):
-            display = candles.copy()
-            display["datetime"] = display["datetime"].astype(str)
-            st.dataframe(display, use_container_width=True, hide_index=True)
-        st.caption("These are provider-supplied historical/intraday candles, not a trading recommendation.")
+            if label == "Fresh":
+                st.success(f"Data status: {label} — {detail}")
+            else:
+                st.warning(f"Data status: {label} — {detail}")
+            m1, m2, m3, m4 = st.columns(4)
+            m1.metric("Latest close", f"{latest['close']:,.5f}")
+            m2.metric("Open", f"{latest['open']:,.5f}")
+            m3.metric("High", f"{latest['high']:,.5f}")
+            m4.metric("Low", f"{latest['low']:,.5f}")
+            st.line_chart(candles.set_index("datetime")[["close"]], height=280)
+            with st.expander("Candle data"):
+                display = candles.copy()
+                display["datetime"] = display["datetime"].astype(str)
+                st.dataframe(display, use_container_width=True, hide_index=True)
+            st.caption("Provider-supplied candles for study, not a trading recommendation.")
     elif result:
         st.caption("A previous result is available for a different selection. Fetch the selected pair and interval.")
 
 st.subheader("Coverage and limitations")
-st.write("FX is the first connected asset class. Gold (XAU/USD) and silver (XAG/USD) are not requested from this free-plan adapter because commodity market-data entitlement is not included in the Basic plan comparison.")
-st.write("The configured FX universe is a requested watchlist, not a guarantee that every pair is available under the provider's free entitlement. Unsupported pairs will show the provider's error and will not be replaced with estimates.")
+st.write(
+    "FX is the first connected asset class. Gold (XAU/USD) and silver (XAG/USD) "
+    "are not requested by this free-plan adapter because commodity market-data "
+    "entitlement is not included in the provider's Basic plan comparison."
+)
+st.write(
+    "The configured FX universe is a requested watchlist, not a guarantee that "
+    "every pair is available under the free entitlement. Unsupported pairs show "
+    "the provider's error; the app never substitutes estimates."
+)
 
 with st.expander("Market universe"):
     st.write(", ".join(INSTRUMENTS))
@@ -103,9 +123,9 @@ with st.expander("Market universe"):
 st.subheader("Next development steps")
 st.markdown(
     """
-    1. Validate the chosen symbols and intervals against the provider account.
+    1. Validate selected symbols and intervals against the provider account.
     2. Add local SQLite storage and data provenance.
-    3. Add transparent educational indicators and multi-timeframe context.
+    3. Add educational market-context explanations.
     4. Add paper-only outcome tracking and validation.
     """
 )
