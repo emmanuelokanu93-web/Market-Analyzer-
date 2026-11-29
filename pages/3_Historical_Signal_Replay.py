@@ -5,7 +5,7 @@ import pandas as pd
 import streamlit as st
 
 from telegram_paper.replay import (
-    ReplayDataError, outcome_to_dict, replay_signal, summarise_outcomes,
+    ReplayDataError, outcome_to_dict, replay_signal, replay_comparison, summarise_outcomes,
 )
 from telegram_paper.signals import parse_signal
 
@@ -52,17 +52,31 @@ if st.button("Run historical paper replay", type="primary"):
                     continue
                 payload = json.loads(line)
                 signal = parse_signal(json.dumps(payload))
-                parsed.append((signal, payload.get("timestamp")))
+                parsed.append((signal, payload.get("timestamp"), payload.get("independent_side")))
             if not parsed:
                 raise ReplayDataError("Enter at least one archived signal.")
             outcomes = []
-            for signal, timestamp in parsed:
+            for signal, timestamp, independent_side in parsed:
                 if not timestamp:
                     raise ReplayDataError("Every signal needs its original timestamp.")
-                outcomes.append(replay_signal(
-                    signal, timestamp, bars_by_symbol.get(signal.symbol, []),
-                    max_bars=int(max_bars), assumed_cost_bps=float(cost_bps),
-                ))
+                historical_bars = bars_by_symbol.get(signal.symbol, [])
+                if independent_side:
+                    comparison = replay_comparison(
+                        signal, independent_side, timestamp, historical_bars,
+                        max_bars=int(max_bars), assumed_cost_bps=float(cost_bps),
+                    )
+                    provider_row = outcome_to_dict(comparison.provider_path)
+                    provider_row["research_path"] = "provider"
+                    independent_row = outcome_to_dict(comparison.independent_path)
+                    independent_row["research_path"] = "independent"
+                    outcomes.extend([provider_row, independent_row])
+                else:
+                    row = outcome_to_dict(replay_signal(
+                        signal, timestamp, historical_bars,
+                        max_bars=int(max_bars), assumed_cost_bps=float(cost_bps),
+                    ))
+                    row["research_path"] = "provider"
+                    outcomes.append(row)
             summary = summarise_outcomes(outcomes)
             st.subheader("Replay summary")
             c1, c2, c3, c4 = st.columns(4)
