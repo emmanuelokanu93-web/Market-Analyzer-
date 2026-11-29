@@ -97,16 +97,14 @@ def replay_signal(
         return ReplayOutcome(signal.symbol, signal.side, signal_time.isoformat(), None, None,
             "INCOMPLETE_SIGNAL", None, None, None, assumed_cost_bps / 100,
             None, 0, "Entry, stop-loss and take-profit are all required for this study.")
-    ordered = sorted((_bar(bar) for bar in bars), key=lambda bar: bar.timestamp)
-    stamps = [bar.timestamp for bar in ordered]
-    if len(stamps) != len(set(stamps)):
+    raw = list(bars)
+    parsed_bars = [_bar(bar) for bar in raw]
+    raw_stamps = [bar.timestamp for bar in parsed_bars]
+    if raw_stamps != sorted(raw_stamps):
+        raise ReplayDataError("Bars must be supplied in chronological order.")
+    if len(raw_stamps) != len(set(raw_stamps)):
         raise ReplayDataError("Duplicate bar timestamps are not allowed.")
-    # Reject out-of-order source rows rather than silently concealing source defects.
-    raw = list(bars) if not isinstance(bars, list) else bars
-    if len(raw) == len(ordered):
-        raw_stamps = [_bar(bar).timestamp for bar in raw]
-        if raw_stamps != sorted(raw_stamps):
-            raise ReplayDataError("Bars must be supplied in chronological order.")
+    ordered = parsed_bars
     future = [bar for bar in ordered if bar.timestamp > signal_time]
     if not future:
         return ReplayOutcome(signal.symbol, signal.side, signal_time.isoformat(), None, None,
@@ -181,6 +179,45 @@ def replay_many(
         results.append(replay_signal(signal, timestamp, bars, max_bars=max_bars,
                                      assumed_cost_bps=assumed_cost_bps))
     return results
+
+
+@dataclass(frozen=True)
+class ReplayComparison:
+    provider_path: ReplayOutcome
+    independent_path: ReplayOutcome
+    directions_agree: bool
+    comparison_only: bool = True
+
+
+def replay_comparison(
+    provider_signal: ParsedSignal,
+    independent_side: str,
+    signal_at: datetime | str,
+    bars: Iterable[HistoricalBar | dict[str, Any]],
+    *,
+    max_bars: int = 100,
+    assumed_cost_bps: float = 0.0,
+) -> ReplayComparison:
+    """Replay provider and separately supplied research directions on identical data."""
+    from dataclasses import replace
+
+    side = independent_side.upper()
+    if side not in {"BUY", "SELL"}:
+        raise ReplayDataError("Independent direction must be BUY or SELL.")
+    rows = list(bars)
+    independent = provider_signal
+    if side != provider_signal.side:
+        independent = replace(
+            provider_signal, side=side,
+            stop_loss=provider_signal.take_profit,
+            take_profit=provider_signal.stop_loss,
+        )
+    common = {"max_bars": max_bars, "assumed_cost_bps": assumed_cost_bps}
+    return ReplayComparison(
+        provider_path=replay_signal(provider_signal, signal_at, rows, **common),
+        independent_path=replay_signal(independent, signal_at, rows, **common),
+        directions_agree=(provider_signal.side == side),
+    )
 
 
 def summarise_outcomes(outcomes: Iterable[ReplayOutcome]) -> dict[str, Any]:
