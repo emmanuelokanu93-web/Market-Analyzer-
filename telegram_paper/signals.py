@@ -72,7 +72,7 @@ def parse_signal(raw_text: str) -> ParsedSignal:
     side_match = re.search(r"\b(BUY|SELL)\b", upper)
     if not side_match:
         raise SignalParseError("Could not find BUY or SELL direction.")
-    symbol_match = re.search(r"\b([A-Z]{3})\s*[/_-]?\s*([A-Z]{3})\b", upper)
+    symbol_match = re.search(r"\b(?!BUY\b|SELL\b)([A-Z]{3})\s*[/_-]\s*([A-Z]{3})\b", upper)
     if not symbol_match:
         raise SignalParseError("Could not identify a six-letter currency pair.")
     def find_value(labels: str) -> float | None:
