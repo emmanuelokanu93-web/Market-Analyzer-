@@ -3,6 +3,7 @@ import unittest
 from datetime import datetime, timezone
 from pathlib import Path
 from telegram_paper.engine import PaperQuote, evaluate_for_paper
+from telegram_paper.compare import compare_paper_paths
 from telegram_paper.signals import SignalParseError, parse_signal
 from telegram_paper.storage import list_events
 from telegram_paper.telegram_receiver import extract_telegram_messages, process_update
@@ -18,6 +19,21 @@ class SignalParserTests(unittest.TestCase):
         self.assertEqual(signal.symbol, "GBPUSD")
         self.assertAlmostEqual(signal.provider_probability, 0.65)
         self.assertEqual(signal.format_type, "free_text")
+
+    def test_buy_prefix_does_not_get_parsed_as_currency_pair(self):
+        signal = parse_signal("BUY EUR/USD ENTRY 1.0800 SL 1.0700 TP 1.1000")
+        self.assertEqual(signal.symbol, "EURUSD")
+        self.assertEqual(signal.side, "BUY")
+
+    def test_provider_and_independent_paths_are_compared_separately(self):
+        provider = parse_signal("BUY EUR/USD ENTRY 1.0800 SL 1.0700 TP 1.1000")
+        quote = PaperQuote("EURUSD", 1.0800, 1.0802, datetime.now(timezone.utc))
+        comparison = compare_paper_paths(provider, "SELL", quote)
+        self.assertFalse(comparison.directions_agree)
+        self.assertEqual(comparison.provider_path.status, "SIMULATED")
+        self.assertEqual(comparison.independent_path.status, "REJECTED")
+        self.assertTrue(comparison.comparison_only)
+
     def test_invalid_direction_rejected(self):
         with self.assertRaises(SignalParseError):
             parse_signal('{"symbol":"EURUSD","side":"HOLD"}')
