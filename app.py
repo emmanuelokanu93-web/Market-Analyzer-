@@ -42,6 +42,15 @@ def get_cached_macro_history():
     return fetch_macro_history()
 
 
+def get_optional_setting(name: str):
+    """Read an optional deployment secret without requiring secrets.toml locally."""
+    try:
+        value = st.secrets.get(name)
+    except Exception:
+        value = None
+    return value or os.getenv(name)
+
+
 st.title("Market Analyzer")
 st.caption("Historical market education and paper-study dashboard")
 
@@ -72,11 +81,15 @@ if st.button("Refresh latest published reference data"):
             "rates": latest_rates,
             "cross_rates": cross_rates,
         }
-        if os.getenv("TELEGRAM_BOT_TOKEN") and os.getenv("TELEGRAM_CHAT_ID"):
+        telegram_token = get_optional_setting("TELEGRAM_BOT_TOKEN")
+        telegram_chat_id = get_optional_setting("TELEGRAM_CHAT_ID")
+        if telegram_token and telegram_chat_id:
             try:
                 send_system_notification(
                     SystemEvent.DATA_REFRESHED,
                     f"Latest published observation date: {latest_rates['date'].max()}",
+                    bot_token=telegram_token,
+                    chat_id=telegram_chat_id,
                 )
                 st.toast("Telegram system notification sent.")
             except NotificationError as exc:

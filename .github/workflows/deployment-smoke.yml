@@ -1,0 +1,51 @@
+name: Deployment Smoke Test
+
+on:
+  push:
+    branches:
+      - feature/telegram-paper-execution
+  pull_request:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+jobs:
+  streamlit-smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+      - name: Install application dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+      - name: Compile application and page modules
+        run: python -m compileall -q app.py pages config intelligence learning market_data notifications telegram_paper scripts
+      - name: Start Streamlit and verify health endpoint
+        shell: bash
+        run: |
+          streamlit run app.py --server.headless true --server.port 8501 --server.address 127.0.0.1 > streamlit-smoke.log 2>&1 &
+          server_pid=$!
+          trap 'kill "$server_pid" 2>/dev/null || true' EXIT
+          for attempt in $(seq 1 30); do
+            if curl --fail --silent http://127.0.0.1:8501/_stcore/health; then
+              echo "Streamlit health check passed."
+              exit 0
+            fi
+            if ! kill -0 "$server_pid" 2>/dev/null; then
+              cat streamlit-smoke.log
+              exit 1
+            fi
+            sleep 1
+          done
+          cat streamlit-smoke.log
+          echo "Streamlit did not become healthy within 30 seconds."
+          exit 1
