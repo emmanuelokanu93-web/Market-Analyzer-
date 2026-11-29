@@ -15,6 +15,9 @@ A mobile-friendly educational dashboard for historical exchange-rate research an
 - Plain-language context notes that do not produce buy/sell instructions.
 - A paper-only one-step direction-persistence benchmark that measures historical directional accuracy without simulating trades, capital or returns.
 - Six-hour caching and validation of dates, positive values, duplicate rows and missing observations.
+- CSV exports for the latest reference snapshot and historical indicator dataset.
+- Unit tests for latest-data retrieval, provider errors, cross-rate calculations and educational indicators.
+- GitHub Actions workflow to run the Python unit-test suite on pushes and pull requests.
 
 ## Data limitations
 
