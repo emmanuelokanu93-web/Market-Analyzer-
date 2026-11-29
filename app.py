@@ -7,8 +7,10 @@ from intelligence.indicators import add_context_indicators, describe_context
 from learning.paper_study import evaluate_persistence_baseline
 from market_data.frankfurter import (
     ReferenceRateError,
+    build_cross_rates,
     build_pair_history,
     fetch_reference_history,
+    fetch_reference_rates,
     freshness_label,
 )
 
@@ -34,6 +36,58 @@ left, right, third = st.columns(3)
 left.metric("FX pair directions", len(FX_PAIRS))
 right.metric("Unique FX pairs", len(FX_PAIRS) // 2)
 third.metric("Configured watchlist", len(INSTRUMENTS))
+
+st.subheader("Latest published reference snapshot")
+st.write(
+    "Refresh to retrieve the newest available ECB reference observations. "
+    "This is a scheduled reference-rate snapshot, not a streaming market feed, "
+    "live bid/ask quote or executable price."
+)
+if st.button("Refresh latest published reference data"):
+    st.session_state.pop("latest_reference_snapshot", None)
+    try:
+        with st.spinner("Retrieving the latest published reference observations..."):
+            latest_rates = fetch_reference_rates()
+            cross_rates = build_cross_rates(latest_rates, FX_PAIRS)
+        st.session_state["latest_reference_snapshot"] = {
+            "rates": latest_rates,
+            "cross_rates": cross_rates,
+        }
+    except ReferenceRateError as exc:
+        st.error(f"Latest reference data unavailable: {exc}")
+    except Exception:
+        st.error("Unexpected data error. No observations were accepted. Try again later.")
+
+snapshot = st.session_state.get("latest_reference_snapshot")
+if snapshot:
+    snapshot_date = snapshot["rates"]["date"].max()
+    snapshot_label, snapshot_detail = freshness_label(snapshot_date)
+    if snapshot_label == "Recent reference rate":
+        st.success(f"Snapshot status: {snapshot_label} — {snapshot_detail}")
+    elif snapshot_label == "Invalid date":
+        st.error(f"Snapshot rejected: {snapshot_detail}")
+    else:
+        st.warning(f"Snapshot status: {snapshot_label} — {snapshot_detail}")
+
+    snapshot_pair = st.selectbox("Reference pair", FX_PAIRS, key="latest_snapshot_pair")
+    selected_snapshot = snapshot["cross_rates"].loc[
+        snapshot["cross_rates"]["pair"] == snapshot_pair
+    ].iloc[0]
+    st.metric(
+        f"{snapshot_pair} — latest published reference rate",
+        f"{selected_snapshot['reference_rate']:,.6f}",
+        help="A derived central-bank reference rate, not a live bid, ask or executable quote.",
+    )
+    st.caption(
+        f"Observation date: {snapshot_date} · Source: European Central Bank via Frankfurter"
+    )
+    st.dataframe(
+        snapshot["cross_rates"].sort_values("pair"),
+        use_container_width=True,
+        hide_index=True,
+    )
+else:
+    st.info("No latest snapshot has been loaded in this session. Use the refresh button above.")
 
 st.subheader("Historical FX reference-rate explorer")
 st.write(
