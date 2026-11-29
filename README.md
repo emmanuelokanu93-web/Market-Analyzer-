@@ -4,6 +4,8 @@ A mobile-friendly educational dashboard for historical exchange-rate research an
 
 ## Current milestone
 
+- Manually refreshable latest published ECB reference-rate snapshot through the free Frankfurter API (scheduled reference data, not a streaming feed).
+- Cross-rate table for all 56 supported quote directions using the latest published snapshot.
 - Daily historical ECB reference-rate retrieval through the free Frankfurter API.
 - Historical chart for a selected FX pair (3 months, 1 year, 3 years or 5 years).
 - Cross-rate derivation for the 28 unique combinations of USD, EUR, GBP, JPY, CHF, CAD, AUD and NZD, in both quote directions.
@@ -16,7 +18,7 @@ A mobile-friendly educational dashboard for historical exchange-rate research an
 
 ## Data limitations
 
-The selected source provides daily reference observations, not live bid/ask prices, executable broker quotes, tick data or intraday candles. The ECB says its reference rates are published for information purposes only and strongly discourages their use for transactions.
+The latest-snapshot panel fetches the newest available ECB reference observations on demand. These are scheduled daily reference observations, not streaming/live bid/ask prices, executable broker quotes, tick data or intraday candles. The ECB says its reference rates are published for information purposes only and strongly discourages their use for transactions.
 
 Gold (XAU/USD) and silver (XAG/USD) remain on the planned watchlist, but this ECB FX adapter does not currently provide verified metal observations. They are labelled unavailable rather than populated with estimates.
 
