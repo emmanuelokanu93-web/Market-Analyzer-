@@ -5,8 +5,16 @@ import os
 from datetime import datetime, timezone
 
 from intelligence.data_quality import audit_history_quality
-from market_data.frankfurter import ReferenceRateError, fetch_reference_rates, freshness_label
-from notifications.telegram import NotificationError, SystemEvent, send_system_notification
+from market_data.frankfurter import (
+    ReferenceRateError,
+    fetch_reference_rates,
+    freshness_label,
+)
+from notifications.telegram import (
+    NotificationError,
+    SystemEvent,
+    send_system_notification,
+)
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
 logger = logging.getLogger("reference-monitor")
@@ -18,20 +26,28 @@ def main() -> int:
         rates = fetch_reference_rates()
         latest_date = rates["date"].max()
         label, detail = freshness_label(latest_date)
-        quality = audit_history_quality(\n            rates.loc[rates["quote"] == "USD", ["date", "rate"]].rename(\n                columns={"rate": "reference_rate"}\n            )\n        )
+
+        # The snapshot contains one row per quote currency. Audit only the USD
+        # series so the shared date is not incorrectly treated as a duplicate.
+        usd_history = rates.loc[
+            rates["quote"] == "USD", ["date", "rate"]
+        ].rename(columns={"rate": "reference_rate"})
+        quality = audit_history_quality(usd_history)
+
+        quality_pass = quality["status"] == "Structural checks passed"
         status = (
             f"Run time UTC: {datetime.now(timezone.utc).isoformat()} | "
             f"Observation date: {latest_date} | {label}: {detail} | "
             f"Rows: {len(rates)} | Quality: {quality['status']}"
         )
-        logger.info(status)
-
-        if quality["issues"]:
+        if quality["issues"] and not quality_pass:
             status += " | Issues: " + "; ".join(quality["issues"][:3])
 
-        if label == "Invalid date" or quality["status"] != "PASS":
-            event = SystemEvent.DATA_STALE if label != "Invalid date" else SystemEvent.PROVIDER_ERROR
-        elif label == "Stale":
+        logger.info(status)
+
+        if label == "Invalid date":
+            event = SystemEvent.PROVIDER_ERROR
+        elif label != "Recent reference rate" or not quality_pass:
             event = SystemEvent.DATA_STALE
         else:
             event = SystemEvent.DATA_REFRESHED
@@ -40,7 +56,8 @@ def main() -> int:
             send_system_notification(event, status)
         else:
             logger.info("Telegram secrets not configured; notification skipped.")
-        return 0 if label != "Invalid date" and quality["status"] == "PASS" else 1
+
+        return 0 if label == "Recent reference rate" and quality_pass else 1
 
     except (ReferenceRateError, NotificationError) as exc:
         logger.error("Monitoring check failed: %s", exc)
