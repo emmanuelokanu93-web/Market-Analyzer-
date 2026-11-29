@@ -17,6 +17,7 @@ from market_data.frankfurter import (
     freshness_label,
 )
 from market_data.world_bank_metals import MetalsDataError, fetch_monthly_metals_history
+from market_data.biquote_observations import BiQuoteDataError, fetch_live_observations
 from market_data.world_bank_macro import (
     DEFAULT_INDICATORS,
     MacroDataError,
@@ -345,6 +346,45 @@ if macro is not None:
         )
     else:
         st.info("No published observations are available for this selection.")
+
+st.subheader("Live market observations — read-only")
+st.caption(
+    "On-demand quote snapshots from BiQuote for selected FX pairs, gold and silver. "
+    "This panel is separate from the historical indicators and paper-study calculations."
+)
+st.warning(
+    "Observation only: these third-party quotes are not verified executable prices, "
+    "financial advice or trading instructions. Provider continuity and redistribution "
+    "rights have not been independently audited. Do not use this panel to make trades."
+)
+if st.button("Refresh live observation snapshot"):
+    st.session_state.pop("live_observation_snapshot", None)
+    try:
+        with st.spinner("Requesting the latest available observation snapshots..."):
+            observations = fetch_live_observations()
+        st.session_state["live_observation_snapshot"] = {
+            "fetched_at": datetime.now(timezone.utc).isoformat(),
+            "rows": observations,
+        }
+    except BiQuoteDataError as exc:
+        st.error(f"Live observations unavailable: {exc}")
+    except Exception:
+        st.error("Unexpected provider error. No observations were accepted.")
+
+live_snapshot = st.session_state.get("live_observation_snapshot")
+if live_snapshot:
+    st.caption(
+        f"Retrieved: {live_snapshot['fetched_at']} · Provider: BiQuote · "
+        "Quote timestamps and age are shown separately"
+    )
+    live_rows = live_snapshot["rows"]
+    if any("mid" in row for row in live_rows):
+        st.dataframe(live_rows, use_container_width=True, hide_index=True)
+    else:
+        st.warning("No valid quotes were returned. Check provider availability and try later.")
+        st.dataframe(live_rows, use_container_width=True, hide_index=True)
+else:
+    st.info("No live observation snapshot has been loaded in this session. Refresh to request one.")
 
 st.subheader("Data coverage and feature status")
 st.markdown(
