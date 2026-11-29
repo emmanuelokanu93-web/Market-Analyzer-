@@ -1,134 +1,97 @@
-import os
-from datetime import datetime, timezone
-
 import streamlit as st
 
 from config.instruments import FX_PAIRS, INSTRUMENTS
-from market_data.twelve_data import (
-    INTERVALS,
-    TwelveDataError,
-    fetch_time_series,
+from market_data.frankfurter import (
+    ReferenceRateError,
+    build_cross_rates,
+    fetch_reference_rates,
     freshness_label,
 )
 
 st.set_page_config(page_title="Market Analyzer", page_icon="📊", layout="wide")
 
-
-@st.cache_data(ttl=60, show_spinner=False)
-def get_cached_candles(symbol: str, interval: str, api_key: str):
-    """Cache identical requests briefly to conserve the provider's free quota."""
-    return fetch_time_series(symbol, interval, api_key, outputsize=100)
-
+@st.cache_data(ttl=21600, show_spinner=False)
+def get_cached_reference_rates():
+    """Cache daily reference data for six hours to avoid unnecessary requests."""
+    return fetch_reference_rates()
 
 st.title("Market Analyzer")
-st.caption("Educational market-data research workspace")
+st.caption("Educational currency reference-data workspace")
 
 st.warning(
-    "For education and paper research only. No broker connection, trade execution, "
-    "personalized financial advice, or real-money trading features are provided."
+    "For education only. These are daily central-bank reference rates, not live "
+    "broker quotes or transaction prices. No trading recommendations, broker "
+    "connection, order placement, or real-money execution are provided."
 )
-
-with st.sidebar:
-    st.header("Data connection")
-    st.caption("Provider: Twelve Data — free Basic plan, subject to its current limits and terms.")
-    env_key = os.getenv("TWELVE_DATA_API_KEY", "")
-    try:
-        secret_key = st.secrets.get("TWELVE_DATA_API_KEY", "")
-    except Exception:
-        secret_key = ""
-    api_key = st.text_input(
-        "Twelve Data API key",
-        value=env_key or secret_key,
-        type="password",
-        help="Used only for this session. Never paste your key into GitHub or share it.",
-    )
-    st.caption("No automatic polling. Each uncached request uses provider quota.")
-    st.divider()
-    st.caption("Keep this dashboard private for personal/internal use under the free-plan terms.")
-
-if st.session_state.get("_active_api_key") != api_key:
-    st.session_state.pop("market_data_result", None)
-    st.session_state["_active_api_key"] = api_key
 
 left, right, third = st.columns(3)
 left.metric("FX pair directions", len(FX_PAIRS))
 right.metric("Unique FX pairs", len(FX_PAIRS) // 2)
-third.metric("Initial instruments", len(INSTRUMENTS))
+third.metric("Configured instruments", len(INSTRUMENTS))
 
-st.subheader("Market data")
-if not api_key:
-    st.info(
-        "Not connected. Add an API key from an account whose terms permit your use. "
-        "The app will not invent prices or observations."
-    )
-else:
-    pair = st.selectbox("FX pair", FX_PAIRS, index=FX_PAIRS.index("EUR/USD"))
-    interval = st.selectbox("Candle interval", INTERVALS, index=INTERVALS.index("1h"))
-    if st.button("Fetch / refresh candles", type="primary"):
-        st.session_state.pop("market_data_result", None)
-        try:
-            with st.spinner("Requesting market data..."):
-                candles = get_cached_candles(pair, interval, api_key)
-            st.session_state["market_data_result"] = {
-                "pair": pair,
-                "interval": interval,
-                "candles": candles,
-                "retrieved_at": datetime.now(timezone.utc).isoformat(),
-            }
-        except TwelveDataError as exc:
-            st.error(f"Data request failed: {exc}")
-        except Exception:
-            st.error("Unexpected data error. No data was accepted. Check the connection and try again.")
-
-    result = st.session_state.get("market_data_result")
-    if result and result["pair"] == pair and result["interval"] == interval:
-        candles = result["candles"]
-        latest = candles.iloc[-1]
-        label, detail = freshness_label(latest["datetime"], interval)
-        st.caption(
-            f"Provider: Twelve Data · Retrieved: {result['retrieved_at']} · "
-            f"Candle time: {latest['datetime'].isoformat()}"
-        )
-        if label == "Invalid timestamp":
-            st.error(f"Data rejected: {detail}")
-        else:
-            if label == "Fresh":
-                st.success(f"Data status: {label} — {detail}")
-            else:
-                st.warning(f"Data status: {label} — {detail}")
-            m1, m2, m3, m4 = st.columns(4)
-            m1.metric("Latest close", f"{latest['close']:,.5f}")
-            m2.metric("Open", f"{latest['open']:,.5f}")
-            m3.metric("High", f"{latest['high']:,.5f}")
-            m4.metric("Low", f"{latest['low']:,.5f}")
-            st.line_chart(candles.set_index("datetime")[["close"]], height=280)
-            with st.expander("Candle data"):
-                display = candles.copy()
-                display["datetime"] = display["datetime"].astype(str)
-                st.dataframe(display, use_container_width=True, hide_index=True)
-            st.caption("Provider-supplied candles for study, not a trading recommendation.")
-
-st.subheader("Coverage and limitations")
+st.subheader("Daily FX reference rates")
 st.write(
-    "FX is the first connected asset class. Gold (XAU/USD) and silver (XAG/USD) "
-    "are not requested by this free-plan adapter because commodity market-data "
-    "entitlement is not included in the provider's Basic plan comparison."
+    "Source: European Central Bank, retrieved through the free Frankfurter API. "
+    "No API key or subscription is required."
 )
-st.write(
-    "The configured FX universe is a requested watchlist, not a guarantee that "
-    "every pair is available under the free entitlement. Unsupported pairs show "
-    "the provider's error; the app never substitutes estimates."
+
+if st.button("Fetch latest reference rates", type="primary"):
+    get_cached_reference_rates.clear()
+    st.session_state.pop("reference_rates_result", None)
+    try:
+        with st.spinner("Fetching the latest published reference rates..."):
+            reference_rates = get_cached_reference_rates()
+            cross_rates = build_cross_rates(reference_rates, FX_PAIRS)
+        st.session_state["reference_rates_result"] = {
+            "reference_rates": reference_rates,
+            "cross_rates": cross_rates,
+        }
+    except ReferenceRateError as exc:
+        st.error(f"Reference-data request failed: {exc}")
+    except Exception:
+        st.error("Unexpected data error. No rates were accepted. Try again later.")
+
+result = st.session_state.get("reference_rates_result")
+if result:
+    reference_rates = result["reference_rates"]
+    cross_rates = result["cross_rates"]
+    rate_date = reference_rates["date"].max()
+    label, detail = freshness_label(rate_date)
+
+    if label == "Recent reference rate":
+        st.success(f"Data status: {label} — {detail}")
+    elif label == "Invalid date":
+        st.error(f"Data rejected: {detail}")
+    else:
+        st.warning(f"Data status: {label} — {detail}")
+
+    st.caption(
+        f"Reference date: {rate_date} · Source: European Central Bank via Frankfurter"
+    )
+
+    selected_pair = st.selectbox("Inspect a currency pair", FX_PAIRS, index=FX_PAIRS.index("EUR/USD"))
+    selected = cross_rates.loc[cross_rates["pair"] == selected_pair].iloc[0]
+    st.metric("Daily reference rate", f"{selected['reference_rate']:,.6f}")
+    st.caption(
+        f"1 {selected_pair.split('/')[0]} = {selected['reference_rate']:,.6f} "
+        f"{selected_pair.split('/')[1]} (reference rate dated {rate_date})"
+    )
+
+    st.subheader("Configured FX cross rates")
+    display = cross_rates[["pair", "reference_rate", "date"]].copy()
+    display["reference_rate"] = display["reference_rate"].map(lambda value: f"{value:,.6f}")
+    st.dataframe(display, use_container_width=True, hide_index=True)
+
+st.subheader("Important limitations")
+st.markdown(
+    """
+    - These are **daily reference rates**, usually published on working days. They are not real-time market prices, bid/ask quotes, or intraday candles.
+    - The European Central Bank publishes its reference rates for information purposes; using them for transactions is strongly discouraged.
+    - Cross rates are mathematically derived from the EUR reference rates. They are not independently quoted market prices.
+    - Gold (XAU/USD) and silver (XAG/USD) remain on the watchlist but are not included in this data feed.
+    - This project is educational and simulation-only. It does not generate buy/sell instructions or connect to a broker.
+    """
 )
 
 with st.expander("Market universe"):
     st.write(", ".join(INSTRUMENTS))
-
-st.subheader("Next development steps")
-st.markdown(
-    """
-    1. Validate selected symbols and intervals against the provider account.
-    2. Add local SQLite storage and data provenance.
-    3. Add educational market-context explanations.
-    4. Add paper-only outcome tracking and validation.
-    """
-)
