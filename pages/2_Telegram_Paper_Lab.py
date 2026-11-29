@@ -48,7 +48,29 @@ if st.button("Run paper simulation"):
         st.error(str(exc))
 
 st.divider()
-st.subheader("3. Telegram intake and audit history")
+st.subheader("3. Compare provider direction with independent paper view")
+st.caption("Compare two simulated paths on the same synthetic quote. The independent direction is a research input, not an AI prediction. Opposite-direction stop and target levels are swapped only to create a controlled comparison.")
+independent_side = st.selectbox("Independent research direction", ["BUY", "SELL"], index=1)
+if st.button("Compare both paper paths"):
+    try:
+        signal = parse_signal(signal_text)
+        quote = PaperQuote(symbol, bid, ask, datetime.now(timezone.utc), "synthetic", True)
+        comparison = compare_paper_paths(signal, independent_side, quote,
+            max_spread=max_spread, hypothetical_units=units)
+        st.write("Directions agree:", comparison.directions_agree)
+        left, right = st.columns(2)
+        with left:
+            st.markdown("**Provider signal path**")
+            st.json(decision_to_dict(comparison.provider_path))
+        with right:
+            st.markdown("**Independent research path**")
+            st.json(decision_to_dict(comparison.independent_path))
+        st.info("Separate paper outcomes only. No recommendation or broker order is produced.")
+    except ValueError as exc:
+        st.error(str(exc))
+
+st.divider()
+st.subheader("4. Telegram intake and audit history")
 st.write("The separate receiver reads group/supergroup messages and channel posts. It requires an explicit chat-ID allowlist and stores messages locally in SQLite.")
 events = list_events(100)
 if events:
