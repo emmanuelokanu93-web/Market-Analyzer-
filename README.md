@@ -93,6 +93,10 @@ Configure these environment variables in the deployment's secret manager (never 
 
 The notification module is opt-in and sends nothing until explicitly called. Missing credentials produce a clear configuration error. Telegram delivery requires network access and a bot chat initiated by the recipient.
 
+## Deployment
+
+See [deployment preparation](DEPLOYMENT.md) for Streamlit hosting, secrets and local smoke-test instructions.
+
 ## Telegram paper research module
 
 The optional Telegram Paper Lab archives allowlisted messages and supports controlled, hypothetical analysis. The historical replay page accepts user-supplied OHLC bars and original signal timestamps. It is isolated from the main dashboard and has no broker connection, live-order interface or real-money execution path.
