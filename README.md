@@ -20,13 +20,15 @@ A mobile-friendly educational dashboard for historical exchange-rate research an
 - Unit tests for latest-data retrieval, provider errors, cross-rate calculations and educational indicators.
 - GitHub Actions workflow to run the Python unit-test suite on pushes and pull requests.
 
+- On-demand, read-only BiQuote observation snapshots for EUR/USD, GBP/USD, USD/JPY, gold and silver, with bid/ask/mid, provider timestamp, quote age and stale/closed-market labels. This panel is isolated from historical indicators and does not generate instructions or automated decisions.
+
 ## Data limitations
 
 The latest-snapshot panel fetches the newest available ECB reference observations on demand. These are scheduled daily reference observations, not streaming/live bid/ask prices, executable broker quotes, tick data or intraday candles. The ECB says its reference rates are published for information purposes only and strongly discourages their use for transactions.
 
 Gold (XAU/USD) and silver (XAG/USD) remain on the planned watchlist, but this ECB FX adapter does not currently provide verified metal observations. They are labelled unavailable rather than populated with estimates.
 
-Intraday/live trading data, actionable buy/sell signals, capital-allocation instructions and broker execution are not part of this educational project.
+The BiQuote panel is an on-demand observation snapshot, not a guaranteed continuous feed. BiQuote's documentation describes a public no-key REST API and MT5-sourced quotes, but provider continuity, independent accuracy and redistribution rights have not been independently audited. Do not rely on these observations for transactions. Actionable buy/sell signals, capital-allocation instructions, automated trading decisions and broker execution are not part of this educational project.
 
 ## Why this project does not promise winning formulas
 
@@ -39,7 +41,7 @@ Frankfurter provides a free API without an API key and supports historical time 
 - World Bank Commodity Markets / Pink Sheet monthly and annual data: https://www.worldbank.org/en/research/commodity-markets
 - World Bank Indicators API documentation: https://datahelpdesk.worldbank.org/knowledgebase/articles/889392
 - Frankfurter API and time-series documentation: https://frankfurter.dev/
-- Frankfurter methodology: https://frankfurter.dev/methodology/
+- Frankfurter methodology: https://frankfurter.dev/methodology/\n- BiQuote API documentation (experimental observation source): https://biquote.io/docs/
 - ECB reference-rate notice: https://www.ecb.europa.eu/stats/policy_and_exchange_rates/euro_reference_exchange_rates/html/index.en.html
 
 The ECB publishes reference rates around 16:00 CET on working days, subject to its calendar. The rates are for information purposes, not transactions.
