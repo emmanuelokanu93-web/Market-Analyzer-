@@ -73,7 +73,7 @@ def poll_telegram() -> None:
                 if len(filtered) > 1:
                     process_update(filtered)
         except (requests.RequestException, ValueError, KeyError) as exc:
-            print(f"Telegram intake paused after error: {exc}")
+            print("Telegram intake paused after a connection or response error; check local configuration and retry.")
             time.sleep(5)
 
 if __name__ == "__main__":
