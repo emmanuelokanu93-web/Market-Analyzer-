@@ -33,6 +33,10 @@ python -m telegram_paper.telegram_receiver
 
 It requires `TELEGRAM_BOT_TOKEN` and an explicit `TELEGRAM_ALLOWED_CHAT_IDS` allowlist. The Streamlit deployment does not start this process. Do not run a polling worker in the web app process. The SQLite intake database is local/ephemeral on many app hosts; do not assume it is durable after restarts or redeployments.
 
+## Automated deployment checks
+
+GitHub Actions runs the full Python test suite, Telegram paper tests, the World Bank source integration check, and a Streamlit startup/health-endpoint smoke test. Treat a failed check as a deployment blocker and review its job logs before proceeding.
+
 ## Local smoke test
 
 ```bash
