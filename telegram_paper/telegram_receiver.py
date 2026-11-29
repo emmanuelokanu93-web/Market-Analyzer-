@@ -80,8 +80,8 @@ def poll_telegram() -> None:
                 filtered = filter_allowed_update(update, allowed)
                 if filtered is not None:
                     process_update(filtered)
-        except (requests.RequestException, ValueError, KeyError) as exc:
-            print("Telegram intake paused after a connection or response error; check local configuration and retry.")
+        except (requests.RequestException, ValueError, KeyError, TelegramReceiverError):
+            print("Telegram intake paused after an API, connection, or response error; check local configuration and retry.")
             time.sleep(5)
 
 if __name__ == "__main__":
