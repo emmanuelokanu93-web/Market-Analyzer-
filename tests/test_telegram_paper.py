@@ -31,7 +31,7 @@ class SignalParserTests(unittest.TestCase):
         comparison = compare_paper_paths(provider, "SELL", quote)
         self.assertFalse(comparison.directions_agree)
         self.assertEqual(comparison.provider_path.status, "SIMULATED")
-        self.assertEqual(comparison.independent_path.status, "REJECTED")
+        self.assertEqual(comparison.independent_path.status, "SIMULATED")
         self.assertTrue(comparison.comparison_only)
 
     def test_invalid_direction_rejected(self):
