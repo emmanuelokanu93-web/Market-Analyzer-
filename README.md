@@ -71,3 +71,15 @@ python -m unittest discover -s tests -v
 ## Safety and scope
 
 This project is for education and statistical research only. It does not provide personalised financial advice, trade recommendations, guaranteed outcomes, capital allocation, broker connectivity or live-money execution. Historical observations are not executable market prices.
+
+
+## Optional Telegram system notifications
+
+Telegram support is limited to operational notices: successful reference-data refreshes, stale-data warnings, provider errors and basic application status. It does **not** send buy/sell calls, trade setups, price targets or instructions to enter financial positions.
+
+Configure these environment variables in the deployment's secret manager (never commit real values):
+
+- `TELEGRAM_BOT_TOKEN`
+- `TELEGRAM_CHAT_ID`
+
+The notification module is opt-in and sends nothing until explicitly called. Missing credentials produce a clear configuration error. Telegram delivery requires network access and a bot chat initiated by the recipient.
