@@ -25,6 +25,18 @@ def extract_telegram_messages(update: dict[str, Any]) -> list[dict[str, str]]:
                            "message_id": str(message.get("message_id", ""))})
     return output
 
+def filter_allowed_update(update: dict[str, Any], allowed_chat_ids: set[str]) -> dict[str, Any] | None:
+    """Return only allowlisted Telegram chats; discard the update if none match."""
+    filtered: dict[str, Any] = {"update_id": update.get("update_id")}
+    for key in ("message", "channel_post"):
+        item = update.get(key)
+        if not isinstance(item, dict):
+            continue
+        chat_id = str((item.get("chat") or {}).get("id", ""))
+        if chat_id in allowed_chat_ids:
+            filtered[key] = item
+    return filtered if len(filtered) > 1 else None
+
 def process_update(update: dict[str, Any], db_path: str = "data/telegram_paper.sqlite3") -> int:
     """Parse and archive messages. No trading or broker calls exist here."""
     count = 0
@@ -65,12 +77,8 @@ def poll_telegram() -> None:
                 raise TelegramReceiverError("Telegram returned an unsuccessful response.")
             for update in payload.get("result", []):
                 offset = int(update["update_id"]) + 1
-                filtered = {"update_id": update["update_id"]}
-                for key in ("message", "channel_post"):
-                    item = update.get(key)
-                    if item and str((item.get("chat") or {}).get("id", "")) in allowed:
-                        filtered[key] = item
-                if len(filtered) > 1:
+                filtered = filter_allowed_update(update, allowed)
+                if filtered is not None:
                     process_update(filtered)
         except (requests.RequestException, ValueError, KeyError) as exc:
             print("Telegram intake paused after a connection or response error; check local configuration and retry.")
