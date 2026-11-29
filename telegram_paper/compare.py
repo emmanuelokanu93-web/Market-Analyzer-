@@ -32,7 +32,17 @@ def compare_paper_paths(
     side = independent_side.upper()
     if side not in {"BUY", "SELL"}:
         raise ValueError("Independent comparison direction must be BUY or SELL.")
-    independent_signal = replace(provider_signal, side=side)
+    if provider_signal.side == side:
+        independent_signal = provider_signal
+    else:
+        # Reverse the supplied protective levels for a controlled opposite-side
+        # comparison; this is a test convention, not a generated trade plan.
+        independent_signal = replace(
+            provider_signal,
+            side=side,
+            stop_loss=provider_signal.take_profit,
+            take_profit=provider_signal.stop_loss,
+        )
     common = {
         "max_quote_age_seconds": max_quote_age_seconds,
         "max_spread": max_spread,
