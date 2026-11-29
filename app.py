@@ -3,6 +3,7 @@ from datetime import datetime, timedelta, timezone
 import streamlit as st
 
 from config.instruments import FX_PAIRS, INSTRUMENTS
+from intelligence.data_quality import audit_history_quality
 from intelligence.indicators import add_context_indicators, describe_context
 from learning.paper_study import evaluate_persistence_baseline
 from market_data.frankfurter import (
@@ -142,6 +143,17 @@ if result and result["pair"] == pair and result["period"] == period:
         st.error(f"Data rejected: {detail}")
     else:
         st.warning(f"Data status: {label} — {detail}")
+
+    quality = audit_history_quality(history)
+    st.subheader("Historical data quality audit")
+    q1, q2, q3, q4 = st.columns(4)
+    q1.metric("Structural status", quality["status"])
+    q2.metric("Duplicate-date rows", quality["duplicate_dates"])
+    q3.metric("Invalid-value rows", quality["invalid_values"])
+    gap = quality["largest_calendar_gap_days"]
+    q4.metric("Largest calendar gap", "—" if gap is None else f"{gap} days")
+    for issue in quality["issues"]:
+        st.write(f"• {issue}")
 
     st.caption(
         f"Reference date: {latest_date} · Source: European Central Bank via Frankfurter · "

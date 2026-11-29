@@ -13,6 +13,7 @@ A mobile-friendly educational dashboard for historical exchange-rate research an
 - Descriptive 14-observation RSI.
 - 20-observation annualised historical volatility and 20-observation percentage change.
 - Plain-language context notes that do not produce buy/sell instructions.
+- Historical-series quality audit for duplicate dates, invalid values, future dates and unusually large calendar gaps.
 - A paper-only one-step direction-persistence benchmark that measures historical directional accuracy without simulating trades, capital or returns.
 - Six-hour caching and validation of dates, positive values, duplicate rows and missing observations.
 - CSV exports for the latest reference snapshot and historical indicator dataset.
@@ -62,6 +63,7 @@ python -m unittest discover -s tests -v
 - `config/instruments.py` — supported FX and planned metals watchlist
 - `market_data/frankfurter.py` — daily reference-rate retrieval, validation and cross-rate calculations
 - `intelligence/indicators.py` — descriptive market-context calculations
+- `intelligence/data_quality.py` — structural checks for historical observations
 - `learning/paper_study.py` — non-trading historical benchmark evaluation
 - `risk_management/` — reserved for educational risk concepts; no live execution
 - `notifications/` — optional future status notifications

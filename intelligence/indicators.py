@@ -26,6 +26,7 @@ def add_context_indicators(history: pd.DataFrame) -> pd.DataFrame:
     relative_strength = average_gain / average_loss.where(average_loss != 0)
     result["rsi_14"] = 100 - (100 / (1 + relative_strength))
     result.loc[(average_loss == 0) & (average_gain > 0), "rsi_14"] = 100
+    result.loc[(average_loss == 0) & (average_gain == 0), "rsi_14"] = 50
 
     result["volatility_20d_annualized_pct"] = daily_return.rolling(20, min_periods=20).std() * (252 ** 0.5) * 100
     result["change_20d_pct"] = (rate / rate.shift(20) - 1) * 100

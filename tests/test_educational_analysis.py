@@ -20,6 +20,12 @@ class EducationalAnalysisTests(unittest.TestCase):
         self.assertIn("volatility_20d_annualized_pct", result.columns)
         self.assertTrue(pd.notna(result.iloc[-1]["sma_50"]))
 
+    def test_flat_series_rsi_is_neutral(self):
+        flat = self.history.copy()
+        flat["reference_rate"] = 1.25
+        result = add_context_indicators(flat)
+        self.assertEqual(result.iloc[-1]["rsi_14"], 50)
+
     def test_context_contains_no_trade_recommendation(self):
         result = add_context_indicators(self.history)
         notes = " ".join(describe_context(result)).lower()
