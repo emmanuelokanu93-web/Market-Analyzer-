@@ -1,6 +1,8 @@
 import unittest
 from unittest.mock import Mock
 
+import requests
+
 from market_data.biquote_observations import (
     BiQuoteDataError,
     fetch_live_observations,
@@ -59,7 +61,7 @@ class BiQuoteObservationTests(unittest.TestCase):
 
     def test_request_failure_is_reported_without_fabrication(self):
         http = Mock()
-        http.get.side_effect = TimeoutError("timeout")
+        http.get.side_effect = requests.Timeout("timeout")
         rows = fetch_live_observations(["EURUSD"], http=http)
         self.assertEqual(rows[0]["freshness"], "Unavailable")
         self.assertNotIn("mid", rows[0])
