@@ -86,6 +86,14 @@ if snapshot:
         use_container_width=True,
         hide_index=True,
     )
+    snapshot_export = snapshot["cross_rates"].copy()
+    snapshot_export["date"] = snapshot_export["date"].astype(str)
+    st.download_button(
+        "Export latest reference snapshot (CSV)",
+        data=snapshot_export.to_csv(index=False).encode("utf-8"),
+        file_name=f"market-analyzer-reference-{snapshot_date}.csv",
+        mime="text/csv",
+    )
 else:
     st.info("No latest snapshot has been loaded in this session. Use the refresh button above.")
 
@@ -166,6 +174,12 @@ if result and result["pair"] == pair and result["period"] == period:
         detail = indicators.copy()
         detail["date"] = detail["date"].astype(str)
         st.dataframe(detail, use_container_width=True, hide_index=True)
+        st.download_button(
+            "Export historical analysis (CSV)",
+            data=detail.to_csv(index=False).encode("utf-8"),
+            file_name=f"market-analyzer-{pair.replace('/', '-')}-{period.replace(' ', '-')}.csv",
+            mime="text/csv",
+        )
 
     st.subheader("Paper-only educational benchmark")
     benchmark = evaluate_persistence_baseline(history)
