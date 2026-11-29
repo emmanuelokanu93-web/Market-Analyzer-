@@ -1,4 +1,5 @@
 from datetime import datetime, timedelta, timezone
+import os
 
 import streamlit as st
 
@@ -6,6 +7,7 @@ from config.instruments import FX_PAIRS, INSTRUMENTS
 from intelligence.data_quality import audit_history_quality
 from intelligence.indicators import add_context_indicators, describe_context
 from learning.paper_study import evaluate_persistence_baseline
+from notifications.telegram import NotificationError, SystemEvent, send_system_notification
 from market_data.frankfurter import (
     ReferenceRateError,
     build_cross_rates,
@@ -54,6 +56,15 @@ if st.button("Refresh latest published reference data"):
             "rates": latest_rates,
             "cross_rates": cross_rates,
         }
+        if os.getenv("TELEGRAM_BOT_TOKEN") and os.getenv("TELEGRAM_CHAT_ID"):
+            try:
+                send_system_notification(
+                    SystemEvent.DATA_REFRESHED,
+                    f"Latest published observation date: {latest_rates['date'].max()}",
+                )
+                st.toast("Telegram system notification sent.")
+            except NotificationError as exc:
+                st.warning(f"Data refreshed, but Telegram notification failed: {exc}")
     except ReferenceRateError as exc:
         st.error(f"Latest reference data unavailable: {exc}")
     except Exception:
