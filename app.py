@@ -1,62 +1,78 @@
+from datetime import datetime, timedelta, timezone
+
 import streamlit as st
 
 from config.instruments import FX_PAIRS, INSTRUMENTS
+from intelligence.indicators import add_context_indicators, describe_context
+from learning.paper_study import evaluate_persistence_baseline
 from market_data.frankfurter import (
     ReferenceRateError,
-    build_cross_rates,
-    fetch_reference_rates,
+    build_pair_history,
+    fetch_reference_history,
     freshness_label,
 )
 
 st.set_page_config(page_title="Market Analyzer", page_icon="📊", layout="wide")
 
+
 @st.cache_data(ttl=21600, show_spinner=False)
-def get_cached_reference_rates():
-    """Cache daily reference data for six hours to avoid unnecessary requests."""
-    return fetch_reference_rates()
+def get_cached_history(pair: str, start_date, end_date):
+    raw = fetch_reference_history(start_date, end_date)
+    return build_pair_history(raw, pair)
+
 
 st.title("Market Analyzer")
-st.caption("Educational currency reference-data workspace")
+st.caption("Historical market education and paper-study dashboard")
 
 st.warning(
-    "For education only. These are daily central-bank reference rates, not live "
-    "broker quotes or transaction prices. No trading recommendations, broker "
-    "connection, order placement, or real-money execution are provided."
+    "Educational use only. This dashboard uses daily central-bank reference rates, "
+    "not executable market quotes. It does not provide buy/sell instructions, "
+    "capital allocation, broker access or real-money execution."
 )
 
 left, right, third = st.columns(3)
 left.metric("FX pair directions", len(FX_PAIRS))
 right.metric("Unique FX pairs", len(FX_PAIRS) // 2)
-third.metric("Configured instruments", len(INSTRUMENTS))
+third.metric("Configured watchlist", len(INSTRUMENTS))
 
-st.subheader("Daily FX reference rates")
+st.subheader("Historical FX reference-rate explorer")
 st.write(
-    "Source: European Central Bank, retrieved through the free Frankfurter API. "
-    "No API key or subscription is required."
+    "Source: European Central Bank observations delivered by Frankfurter. "
+    "The data is daily reference information, not intraday or live trading data."
 )
 
-if st.button("Fetch latest reference rates", type="primary"):
-    get_cached_reference_rates.clear()
-    st.session_state.pop("reference_rates_result", None)
+pair = st.selectbox("Currency pair", FX_PAIRS, index=FX_PAIRS.index("EUR/USD"))
+period = st.selectbox(
+    "Historical window",
+    options=["3 months", "1 year", "3 years", "5 years"],
+    index=1,
+)
+days_by_period = {"3 months": 92, "1 year": 366, "3 years": 1096, "5 years": 1827}
+end_date = datetime.now(timezone.utc).date()
+start_date = end_date - timedelta(days=days_by_period[period])
+
+if st.button("Load historical chart", type="primary"):
+    st.session_state.pop("history_result", None)
     try:
-        with st.spinner("Fetching the latest published reference rates..."):
-            reference_rates = get_cached_reference_rates()
-            cross_rates = build_cross_rates(reference_rates, FX_PAIRS)
-        st.session_state["reference_rates_result"] = {
-            "reference_rates": reference_rates,
-            "cross_rates": cross_rates,
+        with st.spinner("Loading published daily reference observations..."):
+            history = get_cached_history(pair, start_date, end_date)
+        st.session_state["history_result"] = {
+            "pair": pair,
+            "period": period,
+            "history": history,
         }
     except ReferenceRateError as exc:
-        st.error(f"Reference-data request failed: {exc}")
+        st.error(f"Historical data unavailable: {exc}")
     except Exception:
-        st.error("Unexpected data error. No rates were accepted. Try again later.")
+        st.error("Unexpected data error. No observations were accepted. Try again later.")
 
-result = st.session_state.get("reference_rates_result")
-if result:
-    reference_rates = result["reference_rates"]
-    cross_rates = result["cross_rates"]
-    rate_date = reference_rates["date"].max()
-    label, detail = freshness_label(rate_date)
+result = st.session_state.get("history_result")
+if result and result["pair"] == pair and result["period"] == period:
+    history = result["history"]
+    indicators = add_context_indicators(history)
+    latest = indicators.iloc[-1]
+    latest_date = latest["date"]
+    label, detail = freshness_label(latest_date)
 
     if label == "Recent reference rate":
         st.success(f"Data status: {label} — {detail}")
@@ -66,32 +82,88 @@ if result:
         st.warning(f"Data status: {label} — {detail}")
 
     st.caption(
-        f"Reference date: {rate_date} · Source: European Central Bank via Frankfurter"
+        f"Reference date: {latest_date} · Source: European Central Bank via Frankfurter · "
+        f"Observations: {len(history)}"
+    )
+    st.metric(
+        "Latest daily reference rate",
+        f"{latest['reference_rate']:,.6f}",
+        help="Reference information only; not a live bid, ask or executable quote.",
     )
 
-    selected_pair = st.selectbox("Inspect a currency pair", FX_PAIRS, index=FX_PAIRS.index("EUR/USD"))
-    selected = cross_rates.loc[cross_rates["pair"] == selected_pair].iloc[0]
-    st.metric("Daily reference rate", f"{selected['reference_rate']:,.6f}")
-    st.caption(
-        f"1 {selected_pair.split('/')[0]} = {selected['reference_rate']:,.6f} "
-        f"{selected_pair.split('/')[1]} (reference rate dated {rate_date})"
+    chart = indicators.set_index("date")[["reference_rate", "sma_20", "sma_50"]]
+    st.subheader("Historical rate and moving averages")
+    st.line_chart(chart, use_container_width=True, height=340)
+    st.caption("SMA 20 and SMA 50 are descriptive averages over 20 and 50 published observations.")
+
+    st.subheader("Educational market context")
+    for note in describe_context(indicators):
+        st.write(f"• {note}")
+
+    metric1, metric2, metric3 = st.columns(3)
+    rsi = latest["rsi_14"]
+    vol = latest["volatility_20d_annualized_pct"]
+    change20 = latest["change_20d_pct"]
+    metric1.metric("RSI (14)", "Not enough data" if rsi != rsi else f"{rsi:.1f}")
+    metric2.metric("20-observation volatility", "Not enough data" if vol != vol else f"{vol:.2f}%")
+    metric3.metric("20-observation change", "Not enough data" if change20 != change20 else f"{change20:+.2f}%")
+
+    with st.expander("Detailed observations"):
+        detail = indicators.copy()
+        detail["date"] = detail["date"].astype(str)
+        st.dataframe(detail, use_container_width=True, hide_index=True)
+
+    st.subheader("Paper-only educational benchmark")
+    benchmark = evaluate_persistence_baseline(history)
+    if benchmark["directional_accuracy_pct"] is None:
+        st.info(benchmark["description"])
+    else:
+        st.metric(
+            "Historical direction-persistence accuracy",
+            f"{benchmark['directional_accuracy_pct']:.1f}%",
+            help="A retrospective statistical comparison, not a forecast or trading result.",
+        )
+        st.caption(f"Evaluated observations: {benchmark['observations']}")
+        st.write(benchmark["description"])
+    st.warning(
+        "This benchmark does not simulate trades, fees, slippage, leverage, position sizes "
+        "or capital returns. Its historical accuracy does not predict future performance."
     )
+elif result:
+    st.info("The displayed history belongs to a different selection. Load the selected pair and period.")
 
-    st.subheader("Configured FX cross rates")
-    display = cross_rates[["pair", "reference_rate", "date"]].copy()
-    display["reference_rate"] = display["reference_rate"].map(lambda value: f"{value:,.6f}")
-    st.dataframe(display, use_container_width=True, hide_index=True)
-
-st.subheader("Important limitations")
+st.subheader("Data coverage and feature status")
 st.markdown(
     """
-    - These are **daily reference rates**, usually published on working days. They are not real-time market prices, bid/ask quotes, or intraday candles.
-    - The European Central Bank publishes its reference rates for information purposes; using them for transactions is strongly discouraged.
-    - Cross rates are mathematically derived from the EUR reference rates. They are not independently quoted market prices.
-    - Gold (XAU/USD) and silver (XAG/USD) remain on the watchlist but are not included in this data feed.
-    - This project is educational and simulation-only. It does not generate buy/sell instructions or connect to a broker.
+    | Feature | Current status |
+    |---|---|
+    | Historical daily FX reference charts | Available |
+    | Descriptive indicators and context | Available |
+    | Paper-only statistical benchmark | Available |
+    | Intraday/live executable FX prices | Not connected |
+    | Gold and silver reference prices | Not connected |
+    | Actionable buy/sell trading signals | Not provided |
+    | Capital allocation or profit-maximising instructions | Not provided |
+    | Broker execution | Disabled |
     """
+)
+
+st.caption(
+    "The FX watchlist contains 28 unique pairs in both quote directions. "
+    "Gold (XAU/USD) and silver (XAG/USD) remain listed as future research coverage, "
+    "but no prices are fabricated when a verified source is unavailable."
 )
 
 with st.expander("Market universe"):
     st.write(", ".join(INSTRUMENTS))
+
+st.subheader("How to interpret this dashboard")
+st.markdown(
+    """
+    - A moving average summarises past observations; it does not predict the next rate.
+    - RSI describes the balance of recent positive and negative changes; it is not a standalone decision rule.
+    - Historical volatility describes variability in the selected sample; it is not a risk forecast.
+    - The paper benchmark checks a simple historical pattern and deliberately has no capital or trade simulation.
+    - Central-bank reference rates are not intended for transaction use.
+    """
+)
