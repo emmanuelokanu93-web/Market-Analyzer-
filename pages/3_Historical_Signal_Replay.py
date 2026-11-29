@@ -90,7 +90,7 @@ if st.button("Run historical paper replay", type="primary"):
             c4.metric("Mean net change", "—" if summary["mean_net_return_pct"] is None else f'{summary["mean_net_return_pct"]:.3f}%')
             st.write("Outcome status counts", summary["status_counts"])
             st.dataframe(pd.DataFrame(report_rows), use_container_width=True, hide_index=True)
-            report = pd.DataFrame([outcome_to_dict(item) for item in outcomes]).to_csv(index=False).encode("utf-8")
+            report = pd.DataFrame(report_rows).to_csv(index=False).encode("utf-8")
             st.download_button("Download replay outcomes CSV", report, "historical_paper_replay.csv", "text/csv")
             st.json(summary)
             st.info("All figures are hypothetical historical study outputs. Ambiguous bars and missing data are excluded from measured-outcome denominators.")
@@ -98,4 +98,4 @@ if st.button("Run historical paper replay", type="primary"):
             st.error(f"Replay stopped: {exc}")
 
 st.divider()
-st.caption("The existing ECB/Frankfurter dataset contains daily reference observations, not executable intraday OHLC bars. Do not treat daily ECB observations as intraday fill data.")
+st.caption('For paired comparison, add "independent_side": "BUY" or "SELL" to a signal JSON line. This is a separately supplied research direction, not an AI prediction. The existing ECB/Frankfurter dataset contains daily reference observations, not executable intraday OHLC bars.')
