@@ -2,7 +2,7 @@ import unittest
 from datetime import datetime, timezone, timedelta
 
 from telegram_paper.replay import (
-    ReplayDataError, replay_signal, replay_many, summarise_outcomes,
+    ReplayDataError, replay_signal, replay_many, replay_comparison, summarise_outcomes,
 )
 from telegram_paper.signals import parse_signal
 
@@ -83,6 +83,16 @@ class HistoricalReplayTests(unittest.TestCase):
         self.assertEqual(summary["signals_total"], 1)
         self.assertEqual(summary["measured_outcomes"], 1)
         self.assertEqual(summary["wins"], 1)
+
+    def test_provider_and_independent_directions_are_replayed_separately(self):
+        result = replay_comparison(self.buy, "SELL", BASE, [
+            bar(1, 1.08, 1.09, 1.075, 1.08),
+            bar(2, 1.08, 1.101, 1.069, 1.08),
+        ])
+        self.assertFalse(result.directions_agree)
+        self.assertTrue(result.comparison_only)
+        self.assertEqual(result.provider_path.status, "AMBIGUOUS_BAR")
+        self.assertEqual(result.independent_path.status, "AMBIGUOUS_BAR")
 
     def test_missing_symbol_data_is_reported(self):
         result = replay_many([(self.buy, BASE)], {})
