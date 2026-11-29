@@ -46,6 +46,10 @@ with st.sidebar:
     st.divider()
     st.caption("Keep this dashboard private for personal/internal use under the free-plan terms.")
 
+if st.session_state.get("_active_api_key") != api_key:
+    st.session_state.pop("market_data_result", None)
+    st.session_state["_active_api_key"] = api_key
+
 left, right, third = st.columns(3)
 left.metric("FX pair directions", len(FX_PAIRS))
 right.metric("Unique FX pairs", len(FX_PAIRS) // 2)
@@ -61,6 +65,7 @@ else:
     pair = st.selectbox("FX pair", FX_PAIRS, index=FX_PAIRS.index("EUR/USD"))
     interval = st.selectbox("Candle interval", INTERVALS, index=INTERVALS.index("1h"))
     if st.button("Fetch / refresh candles", type="primary"):
+        st.session_state.pop("market_data_result", None)
         try:
             with st.spinner("Requesting market data..."):
                 candles = get_cached_candles(pair, interval, api_key)
@@ -102,8 +107,6 @@ else:
                 display["datetime"] = display["datetime"].astype(str)
                 st.dataframe(display, use_container_width=True, hide_index=True)
             st.caption("Provider-supplied candles for study, not a trading recommendation.")
-    elif result:
-        st.caption("A previous result is available for a different selection. Fetch the selected pair and interval.")
 
 st.subheader("Coverage and limitations")
 st.write(
